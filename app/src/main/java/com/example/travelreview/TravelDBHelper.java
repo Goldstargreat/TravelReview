@@ -9,56 +9,84 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class TravelDBHelper extends SQLiteOpenHelper {
+
+    private static final String DB_NAME    = "TravelLog.db";
+    private static final int    DB_VERSION = 2;
+    private static final String TABLE      = "travel_notes";
+
     public TravelDBHelper(Context context) {
-        super(context, "TravelLog.db", null, 2); // 버전 2 업그레이드 반영[cite: 9]
+        super(context, DB_NAME, null, DB_VERSION);
     }
 
     @Override
     public void onCreate(SQLiteDatabase db) {
-        // review 컬럼을 포함한 테이블 생성[cite: 9]
-        db.execSQL("CREATE TABLE travel_notes (id INTEGER PRIMARY KEY AUTOINCREMENT, " +
-                "title TEXT, location TEXT, rating REAL, date TEXT, review TEXT)");
+        db.execSQL("CREATE TABLE " + TABLE + " (" +
+                "id       INTEGER PRIMARY KEY AUTOINCREMENT, " +
+                "title    TEXT, " +
+                "location TEXT, " +
+                "rating   REAL, " +
+                "date     TEXT, " +
+                "review   TEXT)");
     }
 
     @Override
-    public void onUpgrade(SQLiteDatabase db, int old, int n) {
-        db.execSQL("DROP TABLE IF EXISTS travel_notes");
+    public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
+        db.execSQL("DROP TABLE IF EXISTS " + TABLE);
         onCreate(db);
     }
 
+    /** 새 여행 기록 추가 */
     public void addNote(TravelItem item) {
-        SQLiteDatabase db = this.getWritableDatabase();
-        ContentValues v = new ContentValues();
-        v.put("title", item.title);
-        v.put("location", item.location);
-        v.put("rating", item.rating);
-        v.put("date", item.date);
-        v.put("review", item.review); // review 데이터 추가[cite: 9]
-        db.insert("travel_notes", null, v);
+        SQLiteDatabase db = getWritableDatabase();
+        db.insert(TABLE, null, toContentValues(item, false));
     }
 
+    /** 기존 여행 기록 수정 */
+    public void updateNote(TravelItem item) {
+        SQLiteDatabase db = getWritableDatabase();
+        db.update(TABLE, toContentValues(item, false), "id=?",
+                new String[]{String.valueOf(item.id)});
+    }
+
+    /** 전체 여행 기록 조회 (최신순) */
     public List<TravelItem> getAllNotes() {
         List<TravelItem> list = new ArrayList<>();
-        SQLiteDatabase db = this.getReadableDatabase();
-        Cursor c = db.rawQuery("SELECT * FROM travel_notes ORDER BY id DESC", null);
-        if (c.moveToFirst()) {
-            do {
-                TravelItem item = new TravelItem();
-                item.id = c.getInt(0);
-                item.title = c.getString(1);
-                item.location = c.getString(2);
-                item.rating = c.getFloat(3);
-                item.date = c.getString(4);
-                item.review = c.getString(5); // review 데이터 로드[cite: 9]
-                list.add(item);
-            } while (c.moveToNext());
+        SQLiteDatabase db = getReadableDatabase();
+
+        Cursor c = db.rawQuery("SELECT * FROM " + TABLE + " ORDER BY id DESC", null);
+        while (c.moveToNext()) {
+            TravelItem item = new TravelItem();
+            item.id       = c.getInt(c.getColumnIndexOrThrow("id"));
+            item.title    = c.getString(c.getColumnIndexOrThrow("title"));
+            item.location = c.getString(c.getColumnIndexOrThrow("location"));
+            item.rating   = c.getFloat(c.getColumnIndexOrThrow("rating"));
+            item.date     = c.getString(c.getColumnIndexOrThrow("date"));
+            item.review   = c.getString(c.getColumnIndexOrThrow("review"));
+            list.add(item);
         }
         c.close();
         return list;
     }
 
+    /** 여행 기록 삭제 */
     public void deleteNote(int id) {
-        SQLiteDatabase db = this.getWritableDatabase();
-        db.delete("travel_notes", "id=?", new String[]{String.valueOf(id)});
+        SQLiteDatabase db = getWritableDatabase();
+        db.delete(TABLE, "id=?", new String[]{String.valueOf(id)});
+    }
+
+    // ---------------------------------------------------------------
+    // 내부 헬퍼
+    // ---------------------------------------------------------------
+
+    /** TravelItem → ContentValues 변환 (id 제외) */
+    private ContentValues toContentValues(TravelItem item, boolean includeId) {
+        ContentValues cv = new ContentValues();
+        if (includeId) cv.put("id", item.id);
+        cv.put("title",    item.title);
+        cv.put("location", item.location);
+        cv.put("rating",   item.rating);
+        cv.put("date",     item.date);
+        cv.put("review",   item.review);
+        return cv;
     }
 }
